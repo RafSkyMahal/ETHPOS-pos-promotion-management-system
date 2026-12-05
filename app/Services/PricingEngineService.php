@@ -1,0 +1,263 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Customer;
+use App\Models\CustomerLevel;
+use App\Models\Product;
+use App\Models\Promotion;
+
+class PricingEngineService
+{
+    public function calculateCart(array $cartItems, int $customerId, ?string $date = null): array
+    {
+        // Tentukan tanggal transaksi untuk pengecekan masa berlaku promo
+        $date = $date ?? now()->format('Y-m-d');
+        // Ambil data customer beserta levelnya; jika tidak ada, gunakan level default (Retail)
+        $customer = Customer::with('level')->findOrFail($customerId);
+        $customerLevel = $customer->level ?? CustomerLevel::where('is_default', true)->firstOrFail();
+
+        // Gabungkan item keranjang yang memiliki product_id sama agar qty dijumlahkan
+        $normalizedItems = [];
+        foreach ($cartItems as $item) {
+            $productId = (int) ($item['product_id'] ?? 0);
+            $qty = (int) ($item['qty'] ?? 0);
+            if ($productId <= 0 || $qty <= 0) {
+                continue;
+            }
+            if (isset($normalizedItems[$productId])) {
+                $normalizedItems[$productId]['qty'] += $qty;
+            } else {
+                $normalizedItems[$productId] = ['product_id' => $productId, 'qty' => $qty];
+            }
+        }
+
+        // Ambil seluruh produk beserta aturan harga level & quantity pricing-nya dalam 1 query
+        $productIds = array_keys($normalizedItems);
+        $products = Product::with([
+            'priceLevels',
+            'quantityPricings' => fn ($q) => $q->where('is_active', true)->orderByDesc('min_qty'),
+        ])->whereIn('id', $productIds)->get()->keyBy('id');
+
+        $calculatedItems = [];
+        $subtotalRetail = 0; // Total harga jika dihitung pakai harga retail normal
+        $totalAmount = 0;    // Total harga final setelah diskon level / qty pricing
+        $totalPaidCost = 0;  // Total HPP (harga modal) untuk barang berbayar
+        $stockNeeds = [];    // Akumulasi kebutuhan stok per product_id (dibeli + bonus)
+
+        foreach ($normalizedItems as $productId => $entry) {
+            $product = $products->get($productId);
+            // Lewati produk jika tidak ditemukan atau sedang nonaktif
+            if (!$product || !$product->is_active) {
+                continue;
+            }
+
+            $qty = $entry['qty'];
+            $basePrice = (float) $product->base_price;
+
+            // 1. Harga berdasarkan Customer Level (Warrior selalu sama dengan harga Retail)
+            if ($customerLevel->code === 'warrior') {
+                $retailLevel = CustomerLevel::where('code', 'retail')->first();
+                $levelPriceRow = $retailLevel
+                    ? $product->priceLevels->firstWhere('customer_level_id', $retailLevel->id)
+                    : null;
+            } else {
+                $levelPriceRow = $product->priceLevels
+                    ->firstWhere('customer_level_id', $customerLevel->id);
+            }
+            $levelPrice = $levelPriceRow ? (float) $levelPriceRow->price : $basePrice;
+
+            // 2. Harga berdasarkan Quantity Pricing (prioritas: spesifik level, lalu umum null)
+            $qtyPricingRow = $product->quantityPricings
+                ->filter(function ($qp) use ($qty, $customerLevel) {
+                    $matchesLevel = is_null($qp->customer_level_id) || (int) $qp->customer_level_id === (int) $customerLevel->id;
+                    return $matchesLevel && $qty >= $qp->min_qty;
+                })
+                ->sortBy([
+                    ['price', 'asc'],
+                    ['min_qty', 'desc'],
+                ])
+                ->first();
+
+            // 3. Tentukan prioritas harga (ambil harga terbaik/terendah)
+            $unitPrice = $levelPrice;
+            $priceSource = $customerLevel->code === 'retail' ? 'retail' : 'level';
+            $priceNote = $customerLevel->code === 'retail'
+                ? 'Harga Retail'
+                : 'Harga Level ' . $customerLevel->name;
+
+            if ($qtyPricingRow && (float) $qtyPricingRow->price < $levelPrice) {
+                $unitPrice = (float) $qtyPricingRow->price;
+                $priceSource = 'qty_pricing';
+                $priceNote = 'Harga Qty (Min ' . $qtyPricingRow->min_qty . ' ' . $product->unit . ')';
+            } elseif ($levelPrice < $basePrice) {
+                $priceSource = 'level';
+                $priceNote = 'Harga Level ' . $customerLevel->name;
+            }
+
+            $lineSubtotal = $qty * $unitPrice;
+            $lineRetail = $qty * $basePrice;
+            $lineCost = $qty * (float) $product->cost_price;
+
+            $subtotalRetail += $lineRetail;
+            $totalAmount += $lineSubtotal;
+            $totalPaidCost += $lineCost;
+
+            $stockNeeds[$product->id] = ($stockNeeds[$product->id] ?? 0) + $qty;
+
+            $calculatedItems[] = [
+                'product_id' => $product->id,
+                'sku' => $product->sku,
+                'name' => $product->name,
+                'unit' => $product->unit,
+                'pack_qty' => (int) ($product->pack_qty ?? 1),
+                'pack_unit' => $product->pack_unit ?? 'dus',
+                'qty' => $qty,
+                'stock_available' => $product->stock,
+                'base_price' => $basePrice,
+                'level_price' => $levelPrice,
+                'unit_price' => $unitPrice,
+                'cost_price' => (float) $product->cost_price,
+                'price_source' => $priceSource,
+                'price_note' => $priceNote,
+                'line_retail' => $lineRetail,
+                'subtotal' => $lineSubtotal,
+                'total_cost' => $lineCost,
+                'savings' => max(0, $lineRetail - $lineSubtotal),
+            ];
+        }
+
+        // 4. Hitung Promo Buy X Get Y (bisa lintas produk atau produk yang sama)
+        $bonuses = [];
+        $totalBonusCost = 0;
+
+        if (!empty($productIds)) {
+            // Ambil promo aktif yang berlaku pada tanggal transaksi & cocok dengan produk/level customer
+            $activePromos = Promotion::with(['buyProduct', 'getProduct'])
+                ->where('is_active', true)
+                ->whereDate('start_date', '<=', $date)
+                ->whereDate('end_date', '>=', $date)
+                ->whereIn('buy_product_id', $productIds)
+                ->where(function ($q) use ($customerLevel) {
+                    $q->whereNull('customer_level_id')
+                        ->orWhere('customer_level_id', $customerLevel->id);
+                })
+                ->orderByDesc('priority')          // Prioritas tertinggi dievaluasi lebih dulu
+                ->orderByDesc('customer_level_id') // Promo khusus level didahulukan dari promo umum
+                ->get();
+
+            $appliedTriggerProducts = [];
+            foreach ($calculatedItems as $calcItem) {
+                $buyProductId = $calcItem['product_id'];
+                // Satu produk pemicu hanya mendapatkan 1 promo prioritas tertinggi
+                if (isset($appliedTriggerProducts[$buyProductId])) {
+                    continue;
+                }
+
+                // Cari promo yang memenuhi syarat jumlah minimal & aturan stackable dengan qty pricing
+                $matchingPromo = $activePromos->first(function ($promo) use ($buyProductId, $calcItem) {
+                    if ((int) $promo->buy_product_id !== (int) $buyProductId) {
+                        return false;
+                    }
+                    if ($calcItem['qty'] < $promo->buy_qty) {
+                        return false;
+                    }
+                    if ($calcItem['price_source'] === 'qty_pricing' && !$promo->stackable_with_qty_pricing) {
+                        return false;
+                    }
+                    return $promo->getProduct && $promo->getProduct->is_active;
+                });
+
+                if (!$matchingPromo) {
+                    continue;
+                }
+
+                $appliedTriggerProducts[$buyProductId] = true;
+
+                // Hitung jumlah bonus (berlaku kelipatan jika is_multiple = true)
+                $multiplier = $matchingPromo->is_multiple
+                    ? (int) floor($calcItem['qty'] / $matchingPromo->buy_qty)
+                    : 1;
+                $bonusQty = $multiplier * $matchingPromo->get_qty;
+
+                if ($bonusQty <= 0) {
+                    continue;
+                }
+
+                // Catat HPP barang bonus & tambahkan ke total kebutuhan stok produk bonus
+                $bonusProduct = $matchingPromo->getProduct;
+                $bonusCost = $bonusQty * (float) $bonusProduct->cost_price;
+                $totalBonusCost += $bonusCost;
+
+                $stockNeeds[$bonusProduct->id] = ($stockNeeds[$bonusProduct->id] ?? 0) + $bonusQty;
+
+                $bonuses[] = [
+                    'promotion_id' => $matchingPromo->id,
+                    'promotion_name' => $matchingPromo->name,
+                    'trigger_product_id' => $buyProductId,
+                    'trigger_product_name' => $calcItem['name'],
+                    'trigger_buy_qty' => $matchingPromo->buy_qty,
+                    'trigger_get_qty' => $matchingPromo->get_qty,
+                    'is_multiple' => (bool) $matchingPromo->is_multiple,
+                    'bonus_product_id' => $bonusProduct->id,
+                    'bonus_product_sku' => $bonusProduct->sku,
+                    'bonus_product_name' => $bonusProduct->name,
+                    'bonus_unit' => $bonusProduct->unit,
+                    'bonus_qty' => $bonusQty,
+                    'cost_price' => (float) $bonusProduct->cost_price,
+                    'total_cost' => $bonusCost,
+                ];
+            }
+        }
+
+        // 5. Validasi Stok Gabungan (Item Dibeli + Barang Bonus)
+        $stockErrors = [];
+        $allNeededProductIds = array_keys($stockNeeds);
+        if (!empty($allNeededProductIds)) {
+            $allProducts = Product::whereIn('id', $allNeededProductIds)->get()->keyBy('id');
+            foreach ($stockNeeds as $pid => $neededQty) {
+                $p = $allProducts->get($pid);
+                if (!$p) {
+                    continue;
+                }
+                if ($neededQty > $p->stock) {
+                    $stockErrors[] = [
+                        'product_id' => $p->id,
+                        'product_name' => $p->name,
+                        'needed' => $neededQty,
+                        'available' => $p->stock,
+                        'message' => "Stok {$p->name} tidak mencukupi (butuh {$neededQty} {$p->unit} termasuk bonus, tersedia {$p->stock} {$p->unit}).",
+                    ];
+                }
+            }
+        }
+
+        $discountAmount = max(0, $subtotalRetail - $totalAmount);
+
+        return [
+            'customer' => [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'level_id' => $customerLevel->id,
+                'level_code' => $customerLevel->code,
+                'level_name' => $customerLevel->name,
+                'badge_color' => $customerLevel->badge_color,
+            ],
+            'items' => $calculatedItems,
+            'bonuses' => $bonuses,
+            'summary' => [
+                'subtotal_retail' => $subtotalRetail,
+                'discount_amount' => $discountAmount,
+                'total_amount' => $totalAmount,
+                'total_paid_cost' => $totalPaidCost,
+                'total_bonus_cost' => $totalBonusCost,
+                'total_cost' => $totalPaidCost + $totalBonusCost,
+                'total_paid_qty' => collect($calculatedItems)->sum('qty'),
+                'total_bonus_qty' => collect($bonuses)->sum('bonus_qty'),
+            ],
+            'stock_needs' => $stockNeeds,
+            'stock_valid' => empty($stockErrors),
+            'stock_errors' => $stockErrors,
+        ];
+    }
+}

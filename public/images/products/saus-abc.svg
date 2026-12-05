@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140">
+  <rect width="200" height="140" rx="12" fill="#fff7ed"/>
+  <rect x="88" y="16" width="24" height="12" rx="3" fill="#dc2626"/>
+  <path d="M88 28 L112 28 L120 50 L120 108 Q120 116 112 116 L88 116 Q80 116 80 108 L80 50 Z" fill="#ea580c"/>
+  <rect x="80" y="56" width="40" height="36" fill="#ffffff"/>
+  <text x="100" y="73" font-family="Arial,sans-serif" font-size="10" font-weight="bold" fill="#dc2626" text-anchor="middle">ABC</text>
+  <text x="100" y="85" font-family="Arial,sans-serif" font-size="8" font-weight="bold" fill="#7c2d12" text-anchor="middle">SAMBAL</text>
+  <text x="100" y="131" font-family="Arial,sans-serif" font-size="10" font-weight="bold" fill="#9a3412" text-anchor="middle">Saus Sambal 135ml</text>
+</svg>

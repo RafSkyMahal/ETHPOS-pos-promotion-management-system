@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140">
+  <rect width="200" height="140" rx="12" fill="#faf5ff"/>
+  <rect x="52" y="24" width="96" height="90" rx="8" fill="#451a03"/>
+  <rect x="60" y="34" width="80" height="70" rx="5" fill="#78350f"/>
+  <circle cx="100" cy="64" r="18" fill="#fef3c7"/>
+  <text x="100" y="68" font-family="Arial,sans-serif" font-size="9" font-weight="bold" fill="#451a03" text-anchor="middle">KOPI</text>
+  <text x="100" y="96" font-family="Arial,sans-serif" font-size="9" font-weight="bold" fill="#fde68a" text-anchor="middle">KAPAL API</text>
+  <text x="100" y="130" font-family="Arial,sans-serif" font-size="10" font-weight="bold" fill="#451a03" text-anchor="middle">Kopi Special</text>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140">
+  <rect width="200" height="140" rx="12" fill="#fefce8"/>
+  <rect x="42" y="30" width="116" height="80" rx="14" fill="#f59e0b"/>
+  <rect x="52" y="40" width="96" height="60" rx="10" fill="#fef3c7"/>
+  <ellipse cx="100" cy="68" rx="32" ry="16" fill="#d97706"/>
+  <text x="100" y="72" font-family="Arial,sans-serif" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">AOKA</text>
+  <text x="100" y="128" font-family="Arial,sans-serif" font-size="10" font-weight="bold" fill="#92400e" text-anchor="middle">Roti Panggang</text>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140">
+  <rect width="200" height="140" rx="12" fill="#ecfdf5"/>
+  <rect x="86" y="16" width="28" height="10" rx="3" fill="#b91c1c"/>
+  <path d="M84 26 L116 26 L124 46 L124 108 Q124 116 116 116 L84 116 Q76 116 76 108 L76 46 Z" fill="#16a34a"/>
+  <rect x="76" y="56" width="48" height="34" fill="#fef08a"/>
+  <text x="100" y="72" font-family="Arial,sans-serif" font-size="9" font-weight="bold" fill="#14532d" text-anchor="middle">TEH</text>
+  <text x="100" y="83" font-family="Arial,sans-serif" font-size="9" font-weight="bold" fill="#dc2626" text-anchor="middle">PUCUK</text>
+  <text x="100" y="131" font-family="Arial,sans-serif" font-size="10" font-weight="bold" fill="#166534" text-anchor="middle">Teh Pucuk 350ml</text>
+</svg>
