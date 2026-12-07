@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Customer;
 use App\Models\CustomerLevel;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class CustomerController extends Controller
 {
@@ -38,11 +39,17 @@ class CustomerController extends Controller
      */
     public function store(Request $request)
     {
+        $request->merge([
+            'name' => trim((string) $request->input('name')),
+        ]);
+
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:150'],
+            'name' => ['required', 'string', 'max:150', 'unique:customers,name'],
             'phone' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string', 'max:255'],
             'customer_level_id' => ['required', 'exists:customer_levels,id'],
+        ], [
+            'name.unique' => 'Nama telah digunakan.',
         ]);
 
         $last = Customer::orderByDesc('id')->first();
@@ -66,12 +73,18 @@ class CustomerController extends Controller
      */
     public function update(Request $request, Customer $customer)
     {
+        $request->merge([
+            'name' => trim((string) $request->input('name')),
+        ]);
+
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:150'],
+            'name' => ['required', 'string', 'max:150', Rule::unique('customers', 'name')->ignore($customer->id)],
             'phone' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string', 'max:255'],
             'customer_level_id' => ['required', 'exists:customer_levels,id'],
             'is_active' => ['nullable', 'boolean'],
+        ], [
+            'name.unique' => 'Nama telah digunakan.',
         ]);
 
         $customer->update([
@@ -83,5 +96,21 @@ class CustomerController extends Controller
         ]);
 
         return back()->with('success', 'Data customer berhasil diperbarui.');
+    }
+
+    /**
+     * Menghapus data customer jika belum memiliki riwayat transaksi penjualan.
+     */
+    public function destroy(Customer $customer)
+    {
+        if ($customer->sales()->exists()) {
+            return back()->withErrors([
+                'delete' => 'Customer tidak dapat dihapus karena sudah memiliki riwayat transaksi penjualan.',
+            ]);
+        }
+
+        $customer->delete();
+
+        return back()->with('success', 'Customer berhasil dihapus.');
     }
 }

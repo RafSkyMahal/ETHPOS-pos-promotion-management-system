@@ -12,23 +12,23 @@
             @csrf
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Customer *</label>
-                <input type="text" name="name" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="Contoh: Andi Wijaya">
+                <input type="text" name="name" value="{{ old('name') }}" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="Contoh: Andi Wijaya">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Level Customer *</label>
                 <select name="customer_level_id" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
                     @foreach($levels as $lvl)
-                        <option value="{{ $lvl->id }}">{{ $lvl->name }} — {{ $lvl->description }}</option>
+                        <option value="{{ $lvl->id }}" {{ old('customer_level_id') == $lvl->id ? 'selected' : '' }}>{{ $lvl->name }} — {{ $lvl->description }}</option>
                     @endforeach
                 </select>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">No. HP</label>
-                <input type="text" name="phone" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="0812...">
+                <input type="text" name="phone" value="{{ old('phone') }}" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="0812...">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Alamat</label>
-                <textarea name="address" rows="2" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"></textarea>
+                <textarea name="address" rows="2" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">{{ old('address') }}</textarea>
             </div>
             <button type="submit" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
                 Simpan Customer
@@ -69,7 +69,7 @@
                         <th class="pb-2.5">Nama</th>
                         <th class="pb-2.5">Level</th>
                         <th class="pb-2.5">Kontak</th>
-                        <th class="pb-2.5 text-right">Ubah Level</th>
+                        <th class="pb-2.5 text-right">Ubah Level & Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -84,18 +84,29 @@
                             </td>
                             <td class="py-2.5 text-xs text-slate-500">{{ $cust->phone }}</td>
                             <td class="py-2.5 text-right">
-                                <form action="{{ route('customers.update', $cust) }}" method="POST" class="inline-flex items-center gap-1">
-                                    @csrf @method('PUT')
-                                    <input type="hidden" name="name" value="{{ $cust->name }}">
-                                    <input type="hidden" name="phone" value="{{ $cust->phone }}">
-                                    <input type="hidden" name="address" value="{{ $cust->address }}">
-                                    <input type="hidden" name="is_active" value="1">
-                                    <select name="customer_level_id" onchange="this.form.submit()" class="px-2 py-1 rounded border border-slate-300 text-xs">
-                                        @foreach($levels as $lvl)
-                                            <option value="{{ $lvl->id }}" {{ $cust->customer_level_id == $lvl->id ? 'selected' : '' }}>{{ $lvl->name }}</option>
-                                        @endforeach
-                                    </select>
-                                </form>
+                                <div class="inline-flex items-center gap-1.5">
+                                    <form action="{{ route('customers.update', $cust) }}" method="POST" class="inline-flex items-center gap-1">
+                                        @csrf @method('PUT')
+                                        <input type="hidden" name="name" value="{{ $cust->name }}">
+                                        <input type="hidden" name="phone" value="{{ $cust->phone }}">
+                                        <input type="hidden" name="address" value="{{ $cust->address }}">
+                                        <input type="hidden" name="is_active" value="1">
+                                        <select name="customer_level_id" onchange="this.form.submit()" class="px-2 py-1 rounded border border-slate-300 text-xs">
+                                            @foreach($levels as $lvl)
+                                                <option value="{{ $lvl->id }}" {{ $cust->customer_level_id == $lvl->id ? 'selected' : '' }}>{{ $lvl->name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </form>
+                                    <form action="{{ route('customers.destroy', $cust) }}" method="POST"
+                                          onsubmit="return confirm('Yakin ingin menghapus customer {{ addslashes($cust->name) }}?')"
+                                          class="inline">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium">
+                                            Hapus
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     @endforeach

@@ -30,6 +30,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
     Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+    Route::delete('/customers/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
     Route::get('/promotions', [PromotionController::class, 'index'])->name('promotions.index');
 
     // Laporan Penjualan & Laba Kotor (dapat dilihat Kepala Gudang & Kasir)
