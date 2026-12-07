@@ -1,7 +1,9 @@
 @extends('layouts.app')
 
-@section('title', 'Laporan Penjualan & Laba Kotor - ETHPOS')
-@section('page-title', 'Laporan Penjualan & Laba Kotor Sederhana')
+@php $isKepalaGudang = auth()->user()->isKepalaGudang(); @endphp
+
+@section('title', $isKepalaGudang ? 'Laporan Penjualan & Laba Kotor - ETHPOS' : 'Laporan Penjualan - ETHPOS')
+@section('page-title', $isKepalaGudang ? 'Laporan Penjualan & Laba Kotor Sederhana' : 'Laporan Penjualan')
 
 @section('content')
 <div class="bg-white rounded-xl border border-slate-200 p-5 mb-6">
@@ -37,7 +39,7 @@
     </form>
 </div>
 
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+<div class="grid grid-cols-1 sm:grid-cols-2 {{ $isKepalaGudang ? 'lg:grid-cols-4' : 'lg:grid-cols-2' }} gap-4 mb-6">
     <div class="bg-white rounded-xl border border-slate-200 p-4">
         <div class="text-xs text-slate-500">Penjualan Kotor ({{ $summary['transaction_count'] }} Transaksi)</div>
         <div class="text-xl font-bold text-slate-800 mt-1">Rp {{ number_format($summary['gross_sales'], 0, ',', '.') }}</div>
@@ -48,6 +50,7 @@
         <div class="text-xl font-bold text-indigo-600 mt-1">Rp {{ number_format($summary['net_sales'], 0, ',', '.') }}</div>
         <div class="text-xs text-slate-400 mt-1">Diskon Level/Qty: Rp {{ number_format($summary['total_discount'], 0, ',', '.') }}</div>
     </div>
+    @if($isKepalaGudang)
     <div class="bg-white rounded-xl border border-slate-200 p-4">
         <div class="text-xs text-slate-500">Total HPP (Termasuk HPP Bonus)</div>
         <div class="text-xl font-bold text-amber-600 mt-1">Rp {{ number_format($summary['total_cost'], 0, ',', '.') }}</div>
@@ -58,6 +61,7 @@
         <div class="text-xl font-bold text-emerald-600 mt-1">Rp {{ number_format($summary['gross_profit'], 0, ',', '.') }}</div>
         <div class="text-xs text-emerald-700 font-semibold mt-1">Margin: {{ $summary['margin_percent'] }}%</div>
     </div>
+    @endif
 </div>
 
 <div class="bg-white rounded-xl border border-slate-200 p-5">
@@ -69,8 +73,10 @@
                     <th class="pb-2.5">Tanggal</th>
                     <th class="pb-2.5">Customer / Level</th>
                     <th class="pb-2.5">Total Bayar</th>
+                    @if($isKepalaGudang)
                     <th class="pb-2.5">HPP (+Bonus)</th>
                     <th class="pb-2.5">Laba Kotor</th>
+                    @endif
                     <th class="pb-2.5">Status</th>
                     <th class="pb-2.5 text-right">Aksi</th>
                 </tr>
@@ -86,8 +92,10 @@
                             <div class="text-[11px] text-slate-400">{{ $sale->customer_level_name }} &bull; {{ strtoupper($sale->payment_method) }}</div>
                         </td>
                         <td class="py-2.5 font-semibold">Rp {{ number_format($sale->total_amount, 0, ',', '.') }}</td>
+                        @if($isKepalaGudang)
                         <td class="py-2.5 text-slate-600">Rp {{ number_format($sale->total_cost, 0, ',', '.') }}</td>
                         <td class="py-2.5 font-bold text-emerald-600">Rp {{ number_format($profit, 0, ',', '.') }}</td>
+                        @endif
                         <td class="py-2.5 text-xs">{{ ucfirst(str_replace('_', ' ', $sale->status)) }}</td>
                         <td class="py-2.5 text-right space-x-2">
                             <a href="{{ route('pos.receipt', $sale) }}" target="_blank" class="text-xs text-indigo-600 hover:underline">Struk</a>
@@ -98,7 +106,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="py-8 text-center text-slate-400">Tidak ada data penjualan pada periode ini.</td>
+                        <td colspan="{{ $isKepalaGudang ? 8 : 6 }}" class="py-8 text-center text-slate-400">Tidak ada data penjualan pada periode ini.</td>
                     </tr>
                 @endforelse
             </tbody>

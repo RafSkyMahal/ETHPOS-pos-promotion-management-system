@@ -50,7 +50,7 @@
                                 </div>
                             </div>
                         </td>
-                        <td class="py-3 pr-3 text-xs text-slate-600">
+                        <td class="py-3 pr-3 text-xs text-slate-600 whitespace-nowrap">
                             Rp {{ number_format($product->cost_price, 0, ',', '.') }}
                         </td>
                         <td class="py-3 pr-3">
@@ -68,21 +68,21 @@
                         </td>
                         <td class="py-3 pr-3">
                             @forelse($product->quantityPricings as $qp)
-                                <div class="text-xs text-emerald-700 font-medium">
+                                <div class="text-xs text-emerald-700 font-medium whitespace-nowrap">
                                     &ge; {{ $qp->min_qty }} {{ $product->unit }} &rarr; Rp {{ number_format($qp->price, 0, ',', '.') }}
                                 </div>
                             @empty
                                 <span class="text-xs text-slate-400">-</span>
                             @endforelse
                         </td>
-                        <td class="py-3 pr-3">
-                            <span class="px-2.5 py-1 rounded-full text-xs font-bold {{ $product->stock <= $product->min_stock ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700' }}">
+                        <td class="py-3 pr-3 whitespace-nowrap">
+                            <span class="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-xs font-bold {{ $product->stock <= $product->min_stock ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700' }}">
                                 {{ $product->stock }} {{ $product->unit }}
                             </span>
                         </td>
                         @if(auth()->user()->isKepalaGudang())
-                            <td class="py-3 text-right space-y-1">
-                                <a href="{{ route('products.edit', $product) }}" class="inline-block px-2.5 py-1 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold">
+                            <td class="py-3 text-right space-y-1 whitespace-nowrap">
+                                <a href="{{ route('products.edit', $product) }}" class="inline-block whitespace-nowrap px-2.5 py-1 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold">
                                     Edit / Harga
                                 </a>
                             </td>

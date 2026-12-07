@@ -34,8 +34,9 @@ class ReportController extends Controller
         $sales = (clone $query)->latest('sold_at')->paginate(20)->withQueryString();
         $allFilteredSales = (clone $query)->get();
 
+        $isKepalaGudang = $request->user()->isKepalaGudang();
+
         $totalGrossSales = (float) $allFilteredSales->sum('total_amount');
-        $totalCost = (float) $allFilteredSales->sum('total_cost');
         $totalDiscount = (float) $allFilteredSales->sum('discount_amount');
 
         $returnsAmount = (float) SalesReturn::where('status', 'approved')
@@ -44,7 +45,6 @@ class ReportController extends Controller
             ->sum('refund_amount');
 
         $netSales = $totalGrossSales - $returnsAmount;
-        $grossProfit = $netSales - $totalCost;
 
         $summary = [
             'transaction_count' => $allFilteredSales->count(),
@@ -52,10 +52,15 @@ class ReportController extends Controller
             'returns_amount' => $returnsAmount,
             'net_sales' => $netSales,
             'total_discount' => $totalDiscount,
-            'total_cost' => $totalCost,
-            'gross_profit' => $grossProfit,
-            'margin_percent' => $netSales > 0 ? round(($grossProfit / $netSales) * 100, 1) : 0,
         ];
+
+        if ($isKepalaGudang) {
+            $totalCost = (float) $allFilteredSales->sum('total_cost');
+            $grossProfit = $netSales - $totalCost;
+            $summary['total_cost'] = $totalCost;
+            $summary['gross_profit'] = $grossProfit;
+            $summary['margin_percent'] = $netSales > 0 ? round(($grossProfit / $netSales) * 100, 1) : 0;
+        }
 
         $cashiers = User::orderBy('name')->get();
 

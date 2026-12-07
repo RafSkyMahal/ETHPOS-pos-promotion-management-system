@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CashierController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PosController;
@@ -52,6 +53,12 @@ Route::middleware('auth')->group(function () {
         // Persetujuan Retur Penjualan khusus Kepala Gudang
         Route::post('/returns/{salesReturn}/approve', [SalesReturnController::class, 'approve'])->name('returns.approve');
         Route::post('/returns/{salesReturn}/reject', [SalesReturnController::class, 'reject'])->name('returns.reject');
+
+        // Manajemen Akun Kasir khusus Kepala Gudang
+        Route::get('/cashiers', [CashierController::class, 'index'])->name('cashiers.index');
+        Route::post('/cashiers', [CashierController::class, 'store'])->name('cashiers.store');
+        Route::put('/cashiers/{cashier}', [CashierController::class, 'update'])->name('cashiers.update');
+        Route::delete('/cashiers/{cashier}', [CashierController::class, 'destroy'])->name('cashiers.destroy');
     });
 
     // Khusus Kasir (POS Checkout & Sales Return) - Kepala Gudang juga dapat mengakses untuk supervisi/testing jika perlu,

@@ -53,11 +53,16 @@
 
             <div class="pt-3 pb-1 px-3 text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Laporan</div>
             <a href="{{ route('reports.sales') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg {{ request()->routeIs('reports.sales') ? 'bg-emerald-600 text-white font-medium' : 'hover:bg-slate-800 text-slate-300' }}">
-                <i class="bi bi-bar-chart-line"></i> Penjualan & Laba Kotor
+                <i class="bi bi-bar-chart-line"></i> {{ auth()->user()->isKepalaGudang() ? 'Penjualan & Laba Kotor' : 'Laporan Penjualan' }}
             </a>
             @if(auth()->user()->isKepalaGudang())
             <a href="{{ route('reports.stock-movements') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg {{ request()->routeIs('reports.stock-movements') ? 'bg-emerald-600 text-white font-medium' : 'hover:bg-slate-800 text-slate-300' }}">
                 <i class="bi bi-arrow-left-right"></i> Mutasi Stok Gudang
+            </a>
+
+            <div class="pt-3 pb-1 px-3 text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Manajemen</div>
+            <a href="{{ route('cashiers.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg {{ request()->routeIs('cashiers.*') ? 'bg-emerald-600 text-white font-medium' : 'hover:bg-slate-800 text-slate-300' }}">
+                <i class="bi bi-person-plus"></i> Kelola Kasir
             </a>
             @endif
         </nav>
