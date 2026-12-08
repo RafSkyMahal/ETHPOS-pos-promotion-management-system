@@ -107,7 +107,7 @@ class ProductController extends Controller
     }
 
     /**
-     * Memperbarui data produk & aturan harga; mencatat adjustment jika stok berubah.
+     * Memperbarui data produk & aturan harga.
      * Perubahan harga master tidak mengubah histori penjualan sebelumnya.
      */
     public function update(Request $request, Product $product)
@@ -115,8 +115,6 @@ class ProductController extends Controller
         $validated = $this->validateProduct($request, $product->id);
 
         DB::transaction(function () use ($validated, $request, $product) {
-            $oldStock = $product->stock;
-            $newStock = (int) $validated['stock'];
             $imagePath = $this->handleImageUpload($request, $product->image);
 
             $product->update([
@@ -130,22 +128,9 @@ class ProductController extends Controller
                 'pack_unit' => $validated['pack_unit'] ?? 'dus',
                 'cost_price' => $validated['cost_price'],
                 'base_price' => $validated['base_price'],
-                'stock' => $newStock,
                 'min_stock' => $validated['min_stock'],
                 'is_active' => $request->boolean('is_active', true),
             ]);
-
-            if ($oldStock !== $newStock) {
-                StockMovement::create([
-                    'product_id' => $product->id,
-                    'user_id' => $request->user()->id,
-                    'type' => 'adjustment',
-                    'qty' => $newStock - $oldStock,
-                    'stock_before' => $oldStock,
-                    'stock_after' => $newStock,
-                    'notes' => $request->input('stock_note', 'Penyesuaian stok oleh Kepala Gudang'),
-                ]);
-            }
 
             $this->syncPricing($product, $request);
         });
@@ -191,7 +176,7 @@ class ProductController extends Controller
      */
     protected function validateProduct(Request $request, ?int $ignoreId = null): array
     {
-        return $request->validate([
+        $rules = [
             'sku' => ['required', 'string', 'max:50', 'unique:products,sku,' . ($ignoreId ?? 'NULL')],
             'barcode' => ['nullable', 'string', 'max:100'],
             'name' => ['required', 'string', 'max:150'],
@@ -202,9 +187,14 @@ class ProductController extends Controller
             'pack_unit' => ['nullable', 'string', 'max:30'],
             'cost_price' => ['required', 'numeric', 'min:0'],
             'base_price' => ['required', 'numeric', 'min:0'],
-            'stock' => ['required', 'integer', 'min:0'],
             'min_stock' => ['required', 'integer', 'min:0'],
-        ]);
+        ];
+
+        if ($ignoreId === null) {
+            $rules['stock'] = ['required', 'integer', 'min:0'];
+        }
+
+        return $request->validate($rules);
     }
 
     /**
@@ -235,7 +225,7 @@ class ProductController extends Controller
     {
         $levelPrices = $request->input('level_prices', []);
         foreach ($levelPrices as $levelId => $price) {
-            if ($price === null || $price === '') {
+            if ($price === null || $price === '' || (float) $price <= 0) {
                 ProductPriceLevel::where('product_id', $product->id)
                     ->where('customer_level_id', $levelId)
                     ->delete();
@@ -258,7 +248,7 @@ class ProductController extends Controller
         foreach ($qtyMin as $idx => $minQty) {
             $min = (int) $minQty;
             $prc = $qtyPrice[$idx] ?? null;
-            if ($min >= 2 && $prc !== null && $prc !== '') {
+            if ($min >= 2 && $prc !== null && $prc !== '' && (float) $prc > 0) {
                 ProductQuantityPricing::create([
                     'product_id' => $product->id,
                     'customer_level_id' => !empty($qtyLevel[$idx]) ? (int) $qtyLevel[$idx] : null,

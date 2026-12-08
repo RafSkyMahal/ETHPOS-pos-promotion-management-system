@@ -18,6 +18,7 @@ class SalesReturn extends Model
         'gross_return_amount',
         'bonus_penalty_amount',
         'refund_amount',
+        'customer_due_amount',
         'status',
         'return_bonus_physically',
         'approved_by',
@@ -33,6 +34,7 @@ class SalesReturn extends Model
         'gross_return_amount' => 'decimal:2',
         'bonus_penalty_amount' => 'decimal:2',
         'refund_amount' => 'decimal:2',
+        'customer_due_amount' => 'decimal:2',
     ];
 
     /**

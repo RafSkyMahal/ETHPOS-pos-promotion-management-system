@@ -69,6 +69,7 @@
                 </ul>
                 <div class="mt-3 pt-3 border-t border-amber-200">
                     <label class="inline-flex items-center gap-2 text-xs font-semibold text-amber-900 cursor-pointer">
+                        <input type="hidden" name="return_bonus_physically" value="0">
                         <input type="checkbox" name="return_bonus_physically" id="return-bonus-check" value="1" checked onchange="previewReturn()" class="rounded">
                         Pembeli mengembalikan fisik barang bonus yang tidak lagi memenuhi syarat promo (jika tidak dicentang, nilai bonus memotong refund)
                     </label>
@@ -84,7 +85,11 @@
         <div class="space-y-1 text-sm max-w-sm">
             <div class="flex justify-between"><span>Nilai Barang Diretur:</span><span id="prev-gross">Rp 0</span></div>
             <div class="flex justify-between text-rose-600"><span>Potongan Bonus Tidak Kembali:</span><span id="prev-penalty">Rp 0</span></div>
-            <div class="flex justify-between font-bold text-base pt-1 border-t border-slate-200"><span>Total Refund ke Pembeli:</span><span id="prev-refund" class="text-emerald-700">Rp 0</span></div>
+            <div id="prev-refund-row" class="flex justify-between font-bold text-base pt-1 border-t border-slate-200"><span>Total Refund ke Pembeli:</span><span id="prev-refund" class="text-emerald-700">Rp 0</span></div>
+            <div id="prev-due-row" class="hidden flex justify-between font-bold text-base pt-1 border-t border-slate-200 text-amber-700"><span>Selisih Dibayar Pembeli:</span><span id="prev-customer-due">Rp 0</span></div>
+        </div>
+        <div id="prev-due-note" class="hidden mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+            Nilai potongan bonus lebih besar dari nilai barang yang diretur, sehingga pembeli tidak menerima refund dan wajib membayar selisihnya ke kasir.
         </div>
     </div>
 
@@ -168,6 +173,22 @@ async function previewReturn() {
     document.getElementById('prev-gross').textContent = formatRp(data.gross_return_amount);
     document.getElementById('prev-penalty').textContent = formatRp(data.bonus_penalty_amount);
     document.getElementById('prev-refund').textContent = formatRp(data.refund_amount);
+
+    const customerDue = Number(data.customer_due_amount || 0);
+    const refundRow = document.getElementById('prev-refund-row');
+    const dueRow = document.getElementById('prev-due-row');
+    const dueNote = document.getElementById('prev-due-note');
+
+    if (customerDue > 0) {
+        document.getElementById('prev-customer-due').textContent = formatRp(customerDue);
+        dueRow.classList.remove('hidden');
+        dueNote.classList.remove('hidden');
+        refundRow.classList.add('hidden');
+    } else {
+        dueRow.classList.add('hidden');
+        dueNote.classList.add('hidden');
+        refundRow.classList.remove('hidden');
+    }
 }
 </script>
 @endpush

@@ -58,7 +58,7 @@
                                 @foreach($levels as $lvl)
                                     @php
                                         $pl = $product->priceLevels->firstWhere('customer_level_id', $lvl->id);
-                                        $priceVal = $pl ? $pl->price : $product->base_price;
+                                        $priceVal = ($pl && $pl->price > 0) ? $pl->price : $product->base_price;
                                     @endphp
                                     <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px]">
                                         <strong>{{ $lvl->name }}:</strong> Rp {{ number_format($priceVal, 0, ',', '.') }}
@@ -81,7 +81,12 @@
                             </span>
                         </td>
                         @if(auth()->user()->isKepalaGudang())
-                            <td class="py-3 text-right space-y-1 whitespace-nowrap">
+                            <td class="py-3 text-right space-x-1 whitespace-nowrap">
+                                <button type="button"
+                                        onclick="openStockModal({{ $product->id }}, @js($product->name), {{ $product->stock }}, @js($product->unit))"
+                                        class="inline-block whitespace-nowrap px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold">
+                                    + Stok
+                                </button>
                                 <a href="{{ route('products.edit', $product) }}" class="inline-block whitespace-nowrap px-2.5 py-1 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold">
                                     Edit / Harga
                                 </a>
@@ -97,4 +102,53 @@
         {{ $products->links() }}
     </div>
 </div>
+
+@if(auth()->user()->isKepalaGudang())
+<div id="stock-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-slate-200 w-full max-w-md p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-slate-800">Tambah / Sesuaikan Stok</h3>
+            <button type="button" onclick="closeStockModal()" class="text-slate-400 hover:text-slate-600"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <form id="stock-modal-form" method="POST" class="space-y-3">
+            @csrf
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                <div class="font-bold text-slate-800 text-sm" id="stock-modal-name">-</div>
+                <div class="text-slate-500 mt-0.5">Stok saat ini: <strong id="stock-modal-current">0</strong></div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Mutasi *</label>
+                <select name="type" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+                    <option value="in">Stok Masuk (+ Tambah Stok)</option>
+                    <option value="out">Stok Keluar (- Kurangi Stok)</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Jumlah *</label>
+                <input type="number" name="qty" min="1" value="1" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Catatan</label>
+                <input type="text" name="notes" placeholder="Contoh: Restock gudang / penyesuaian stok" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" onclick="closeStockModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Simpan Stok</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+function openStockModal(productId, name, currentStock, unit) {
+    const form = document.getElementById('stock-modal-form');
+    form.action = `{{ url('/products') }}/${productId}/stock`;
+    document.getElementById('stock-modal-name').textContent = name;
+    document.getElementById('stock-modal-current').textContent = `${currentStock} ${unit}`;
+    document.getElementById('stock-modal').classList.remove('hidden');
+}
+function closeStockModal() {
+    document.getElementById('stock-modal').classList.add('hidden');
+}
+</script>
+@endif
 @endsection

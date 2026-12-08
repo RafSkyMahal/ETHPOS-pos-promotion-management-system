@@ -68,16 +68,24 @@ class SalesReturnController extends Controller
 
         $salesReturn = $returnService->submitReturnRequest($sale, $data, $request->user()->id);
 
+        $extraNote = $salesReturn->customer_due_amount > 0
+            ? ' (Pembeli bayar selisih: Rp ' . number_format($salesReturn->customer_due_amount, 0, ',', '.') . ')'
+            : '';
+
         return redirect()
             ->route('returns.index')
-            ->with('success', "Pengajuan retur {$salesReturn->return_number} berhasil dikirim dan menunggu persetujuan Kepala Gudang.");
+            ->with('success', "Pengajuan retur {$salesReturn->return_number} berhasil dikirim{$extraNote} dan menunggu persetujuan Kepala Gudang.");
     }
 
     public function approve(Request $request, SalesReturn $salesReturn, SalesReturnService $returnService)
     {
         $approved = $returnService->approveReturn($salesReturn, $request->user()->id);
 
-        return back()->with('success', "Retur {$approved->return_number} telah DISETUJUI. Stok barang telah dikembalikan ke gudang (Refund: Rp " . number_format($approved->refund_amount, 0, ',', '.') . ").");
+        $amountInfo = $approved->customer_due_amount > 0
+            ? 'Pembeli bayar selisih: Rp ' . number_format($approved->customer_due_amount, 0, ',', '.')
+            : 'Refund: Rp ' . number_format($approved->refund_amount, 0, ',', '.');
+
+        return back()->with('success', "Retur {$approved->return_number} telah DISETUJUI. Stok barang telah dikembalikan ke gudang ({$amountInfo}).");
     }
 
     public function reject(Request $request, SalesReturn $salesReturn, SalesReturnService $returnService)

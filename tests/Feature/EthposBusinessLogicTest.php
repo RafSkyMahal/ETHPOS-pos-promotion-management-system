@@ -215,4 +215,145 @@ class EthposBusinessLogicTest extends TestCase
             $this->assertEquals($c['savings'], $item['savings']);
         }
     }
+
+    public function test_zero_price_level_falls_back_to_retail_and_allows_quantity_pricing(): void
+    {
+        $gudang = User::where('username', 'kepalagudang')->firstOrFail();
+        $goldLevel = \App\Models\CustomerLevel::where('code', 'gold')->firstOrFail();
+        $grosirLevel = \App\Models\CustomerLevel::where('code', 'grosir')->firstOrFail();
+        $goldCust = Customer::where('code', 'CUST-0004')->firstOrFail();
+        $grosirCust = Customer::where('code', 'CUST-0005')->firstOrFail();
+
+        // Tambah produk Pulpen: HPP 1000, Retail 2500, Gold = 0, Grosir = 0, Qty >= 20 => 2000
+        $this->actingAs($gudang)->post(route('products.store'), [
+            'sku' => 'PULPEN-001',
+            'name' => 'Pulpen',
+            'category' => 'ATK',
+            'unit' => 'pcs',
+            'cost_price' => 1000,
+            'base_price' => 2500,
+            'stock' => 100,
+            'min_stock' => 5,
+            'is_active' => 1,
+            'level_prices' => [
+                $goldLevel->id => 0,
+                $grosirLevel->id => 0,
+            ],
+            'qty_min' => [20],
+            'qty_price' => [2000],
+            'qty_level' => [''],
+        ])->assertRedirect(route('products.index'));
+
+        $pulpen = Product::where('sku', 'PULPEN-001')->firstOrFail();
+        $engine = app(PricingEngineService::class);
+
+        // Beli 1 pcs untuk Gold & Grosir harus pakai harga retail (2500), bukan 0
+        $calcGold1 = $engine->calculateCart([['product_id' => $pulpen->id, 'qty' => 1]], $goldCust->id);
+        $this->assertEquals(2500, $calcGold1['items'][0]['unit_price']);
+
+        $calcGrosir1 = $engine->calculateCart([['product_id' => $pulpen->id, 'qty' => 1]], $grosirCust->id);
+        $this->assertEquals(2500, $calcGrosir1['items'][0]['unit_price']);
+
+        // Beli 20 pcs untuk Gold & Grosir harus pakai Quantity Pricing (2000)
+        $calcGold20 = $engine->calculateCart([['product_id' => $pulpen->id, 'qty' => 20]], $goldCust->id);
+        $this->assertEquals(2000, $calcGold20['items'][0]['unit_price']);
+        $this->assertEquals(40000, $calcGold20['summary']['total_amount']);
+
+        $calcGrosir20 = $engine->calculateCart([['product_id' => $pulpen->id, 'qty' => 20]], $grosirCust->id);
+        $this->assertEquals(2000, $calcGrosir20['items'][0]['unit_price']);
+        $this->assertEquals(40000, $calcGrosir20['summary']['total_amount']);
+    }
+
+    public function test_edit_product_does_not_require_or_change_stock_while_adjust_stock_is_separate(): void
+    {
+        $gudang = User::where('username', 'kepalagudang')->firstOrFail();
+        $product = Product::where('sku', 'IND-001')->firstOrFail();
+        $initialStock = $product->stock;
+
+        // Edit produk tanpa mengirim field stock
+        $this->actingAs($gudang)->put(route('products.update', $product), [
+            'sku' => $product->sku,
+            'name' => $product->name . ' Updated',
+            'category' => $product->category,
+            'unit' => $product->unit,
+            'cost_price' => $product->cost_price,
+            'base_price' => $product->base_price,
+            'min_stock' => $product->min_stock,
+            'is_active' => 1,
+        ])->assertRedirect(route('products.index'));
+
+        $this->assertEquals($initialStock, $product->fresh()->stock);
+
+        // Tambah stok lewat endpoint terpisah
+        $this->actingAs($gudang)->post(route('products.adjust-stock', $product), [
+            'type' => 'in',
+            'qty' => 15,
+            'notes' => 'Tambah stok terpisah',
+        ])->assertRedirect();
+
+        $this->assertEquals($initialStock + 15, $product->fresh()->stock);
+    }
+
+    public function test_sales_return_calculates_customer_due_amount_when_bonus_penalty_exceeds_gross_return(): void
+    {
+        $saleService = app(SaleService::class);
+        $returnService = app(SalesReturnService::class);
+        $kasir = User::where('username', 'kasir')->firstOrFail();
+        $gudang = User::where('username', 'kepalagudang')->firstOrFail();
+        $silverCust = Customer::where('code', 'CUST-0003')->firstOrFail();
+        $indomie = Product::where('sku', 'IND-001')->firstOrFail();
+        $tehPucuk = Product::where('sku', 'TEH-001')->firstOrFail();
+
+        $indomieInitial = $indomie->stock;
+        $tehInitial = $tehPucuk->stock;
+
+        // Beli 5 Indomie @3000 -> dapat bonus 1 Teh Pucuk (base_price 4000)
+        $sale = $saleService->processCheckout([
+            'customer_id' => $silverCust->id,
+            'payment_method' => 'cash',
+            'paid_amount' => 15000,
+            'items' => [['product_id' => $indomie->id, 'qty' => 5]],
+        ], $kasir->id);
+
+        $saleItem = $sale->items->first();
+
+        // Preview endpoint saat retur 1 Indomie tanpa mengembalikan fisik bonus Teh Pucuk
+        $this->actingAs($kasir)
+            ->postJson(route('returns.preview', $sale), [
+                'items' => [$saleItem->id => 1],
+                'return_bonus_physically' => false,
+            ])
+            ->assertOk()
+            ->assertJson([
+                'gross_return_amount' => 3000,
+                'bonus_penalty_amount' => 4000,
+                'refund_amount' => 0,
+                'customer_due_amount' => 1000,
+            ]);
+
+        // Submit retur lewat HTTP form dengan return_bonus_physically = '0' -> refund 0, pembeli bayar selisih 1000
+        $this->actingAs($kasir)
+            ->post(route('returns.store', $sale), [
+                'items' => [$saleItem->id => 1],
+                'reason' => 'Retur 1 pcs, bonus sudah diminum',
+                'refund_method' => 'cash',
+                'return_bonus_physically' => '0',
+            ])
+            ->assertRedirect(route('returns.index'));
+
+        $salesReturn = \App\Models\SalesReturn::latest('id')->firstOrFail();
+
+        $this->assertEquals(3000, (float) $salesReturn->gross_return_amount);
+        $this->assertEquals(4000, (float) $salesReturn->bonus_penalty_amount);
+        $this->assertEquals(0, (float) $salesReturn->refund_amount);
+        $this->assertEquals(1000, (float) $salesReturn->customer_due_amount);
+
+        // Kepala Gudang approve -> Indomie kembali 1, Teh Pucuk tidak kembali
+        $this->actingAs($gudang)
+            ->post(route('returns.approve', $salesReturn))
+            ->assertRedirect();
+
+        $this->assertEquals($indomieInitial - 4, $indomie->fresh()->stock);
+        $this->assertEquals($tehInitial - 1, $tehPucuk->fresh()->stock);
+    }
 }

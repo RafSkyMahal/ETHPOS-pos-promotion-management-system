@@ -95,7 +95,9 @@ class SalesReturnService
             }
         }
 
-        $refundAmount = max(0, $grossReturnAmount - $bonusPenaltyAmount);
+        $netAmount = $grossReturnAmount - $bonusPenaltyAmount;
+        $refundAmount = max(0, $netAmount);
+        $customerDueAmount = max(0, -$netAmount);
 
         return [
             'paid_lines' => $paidLines,
@@ -103,6 +105,7 @@ class SalesReturnService
             'gross_return_amount' => $grossReturnAmount,
             'bonus_penalty_amount' => $bonusPenaltyAmount,
             'refund_amount' => $refundAmount,
+            'customer_due_amount' => $customerDueAmount,
         ];
     }
 
@@ -139,6 +142,7 @@ class SalesReturnService
                 'gross_return_amount' => $preview['gross_return_amount'],
                 'bonus_penalty_amount' => $preview['bonus_penalty_amount'],
                 'refund_amount' => $preview['refund_amount'],
+                'customer_due_amount' => $preview['customer_due_amount'],
                 'status' => 'pending',
                 'return_bonus_physically' => $returnBonusPhysically,
                 'notes' => $payload['notes'] ?? null,

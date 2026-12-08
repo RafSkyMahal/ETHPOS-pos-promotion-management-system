@@ -56,11 +56,13 @@
                 <input type="number" step="0.01" id="base-price-input" name="base_price" value="{{ old('base_price', $product->base_price ?? 0) }}" required
                        class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">Stok Saat Ini *</label>
-                <input type="number" name="stock" value="{{ old('stock', $product->stock ?? 0) }}" required
-                       class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
-            </div>
+            @if(!$isEdit)
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Stok Awal *</label>
+                    <input type="number" name="stock" value="{{ old('stock', 0) }}" min="0" required
+                           class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+                </div>
+            @endif
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Minimum Stok *</label>
                 <input type="number" name="min_stock" value="{{ old('min_stock', $product->min_stock ?? 5) }}" required
@@ -97,17 +99,18 @@
                     <i class="bi bi-arrow-repeat"></i> Sinkronkan Otomatis
                 </button>
             </div>
-            <p class="text-xs text-slate-500 mb-4">Otomatis menyesuaikan saat <strong>Harga Retail Default</strong> diubah, namun tetap bisa diedit manual per level.</p>
+            <p class="text-xs text-slate-500 mb-4">Otomatis menyesuaikan saat <strong>Harga Retail Default</strong> diubah, namun tetap bisa diedit manual per level. Kosongkan atau isi 0 untuk mengikuti Harga Retail Default.</p>
             <div class="space-y-3">
                 @foreach($levels as $lvl)
                     @php
                         $existing = $isEdit ? $product->priceLevels->firstWhere('customer_level_id', $lvl->id) : null;
+                        $existingPrice = ($existing && $existing->price > 0) ? $existing->price : null;
                     @endphp
                     <div class="flex items-center justify-between gap-4">
                         <label class="text-sm font-medium text-slate-700 w-36">{{ $lvl->name }}</label>
-                        <input type="number" step="0.01" name="level_prices[{{ $lvl->id }}]"
+                        <input type="number" step="0.01" min="0" name="level_prices[{{ $lvl->id }}]"
                                data-level-code="{{ $lvl->code }}"
-                               value="{{ old('level_prices.' . $lvl->id, $existing?->price) }}"
+                               value="{{ old('level_prices.' . $lvl->id, $existingPrice) }}"
                                placeholder="Otomatis / Edit manual"
                                class="price-level-input flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
                     </div>

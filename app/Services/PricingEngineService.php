@@ -65,7 +65,9 @@ class PricingEngineService
                 $levelPriceRow = $product->priceLevels
                     ->firstWhere('customer_level_id', $customerLevel->id);
             }
-            $levelPrice = $levelPriceRow ? (float) $levelPriceRow->price : $basePrice;
+            $levelPrice = ($levelPriceRow && (float) $levelPriceRow->price > 0)
+                ? (float) $levelPriceRow->price
+                : $basePrice;
 
             // 2. Harga berdasarkan Quantity Pricing (prioritas: spesifik level, lalu umum null)
             $qtyPricingRow = $product->quantityPricings
@@ -86,7 +88,7 @@ class PricingEngineService
                 ? 'Harga Retail'
                 : 'Harga Level ' . $customerLevel->name;
 
-            if ($qtyPricingRow && (float) $qtyPricingRow->price < $levelPrice) {
+            if ($qtyPricingRow && (float) $qtyPricingRow->price > 0 && (float) $qtyPricingRow->price < $levelPrice) {
                 $unitPrice = (float) $qtyPricingRow->price;
                 $priceSource = 'qty_pricing';
                 $priceNote = 'Harga Qty (Min ' . $qtyPricingRow->min_qty . ' ' . $product->unit . ')';

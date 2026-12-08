@@ -67,7 +67,11 @@
 
                     <div class="flex justify-between mt-1.5 text-slate-600">
                         <span>Diajukan oleh: <strong>{{ $ret->user->name }}</strong></span>
-                        <span class="font-bold text-rose-600">Refund: Rp {{ number_format($ret->refund_amount, 0, ',', '.') }}</span>
+                        @if($ret->customer_due_amount > 0)
+                            <span class="font-bold text-amber-700">Pembeli Bayar Selisih: Rp {{ number_format($ret->customer_due_amount, 0, ',', '.') }}</span>
+                        @else
+                            <span class="font-bold text-rose-600">Refund: Rp {{ number_format($ret->refund_amount, 0, ',', '.') }}</span>
+                        @endif
                     </div>
 
                     <div class="text-slate-600 mt-1">Alasan: {{ $ret->reason }} &bull; Metode: {{ strtoupper($ret->refund_method) }}</div>
