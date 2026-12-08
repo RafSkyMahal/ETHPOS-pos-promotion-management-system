@@ -120,6 +120,14 @@
                 <div id="bonus-items-container" class="space-y-1.5 text-xs"></div>
             </div>
 
+            <!-- Promo Diskon & Cashback Otomatis -->
+            <div id="promo-value-section" class="hidden p-3 rounded-xl bg-indigo-50 border border-indigo-200">
+                <div class="text-xs font-bold text-indigo-900 mb-1.5 flex items-center gap-1.5">
+                    <i class="bi bi-tag-fill"></i> Promo Diskon & Cashback Diterapkan
+                </div>
+                <div id="promo-value-container" class="space-y-1 text-xs"></div>
+            </div>
+
             <!-- Error Stok -->
             <div id="stock-error-box" class="hidden p-3 rounded-lg bg-rose-50 border border-rose-300 text-rose-800 text-xs space-y-1"></div>
 
@@ -132,6 +140,14 @@
                 <div class="flex justify-between text-emerald-600 font-medium">
                     <span>Hemat (Level / Qty Pricing)</span>
                     <span id="summary-discount">- Rp 0</span>
+                </div>
+                <div id="summary-promo-discount-row" class="hidden flex justify-between text-indigo-600 font-medium">
+                    <span>Diskon Promo</span>
+                    <span id="summary-promo-discount">- Rp 0</span>
+                </div>
+                <div id="summary-cashback-row" class="hidden flex justify-between text-amber-700 font-medium">
+                    <span>Cashback Didapat</span>
+                    <span id="summary-cashback">Rp 0</span>
                 </div>
                 <div class="flex justify-between text-lg font-bold text-slate-900 pt-1 border-t border-slate-100">
                     <span>TOTAL BAYAR</span>
@@ -305,15 +321,20 @@ function renderCart(data) {
     const container = document.getElementById('cart-items-container');
     const bonusSection = document.getElementById('bonus-section');
     const bonusContainer = document.getElementById('bonus-items-container');
+    const promoValueSection = document.getElementById('promo-value-section');
+    const promoValueContainer = document.getElementById('promo-value-container');
     const stockErrorBox = document.getElementById('stock-error-box');
     const checkoutBtn = document.getElementById('checkout-btn');
 
     if (!data.items || data.items.length === 0) {
         container.innerHTML = `<div class="text-center py-8 text-slate-400 text-sm border border-dashed border-slate-200 rounded-lg">Klik produk di sebelah kiri untuk menambahkan ke keranjang.</div>`;
         bonusSection.classList.add('hidden');
+        promoValueSection.classList.add('hidden');
         stockErrorBox.classList.add('hidden');
         document.getElementById('summary-retail').textContent = 'Rp 0';
         document.getElementById('summary-discount').textContent = '- Rp 0';
+        document.getElementById('summary-promo-discount-row').classList.add('hidden');
+        document.getElementById('summary-cashback-row').classList.add('hidden');
         document.getElementById('summary-total').textContent = 'Rp 0';
         checkoutBtn.disabled = true;
         updateChange();
@@ -364,6 +385,26 @@ function renderCart(data) {
         bonusSection.classList.add('hidden');
     }
 
+    if (data.applied_promos && data.applied_promos.length > 0) {
+        promoValueSection.classList.remove('hidden');
+        promoValueContainer.innerHTML = data.applied_promos.map(p => {
+            const isCashback = p.promo_type === 'cashback';
+            const badgeClass = isCashback ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-800';
+            const label = isCashback ? 'Cashback' : 'Diskon';
+            return `
+                <div class="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-indigo-200">
+                    <div>
+                        <span class="font-bold text-slate-800">${p.promotion_name}</span>
+                        ${p.target_product_name ? `<span class="text-[11px] text-slate-500 block">Produk: ${p.target_product_name}</span>` : ''}
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full ${badgeClass} font-bold">${label} ${formatRp(p.amount)}</span>
+                </div>
+            `;
+        }).join('');
+    } else {
+        promoValueSection.classList.add('hidden');
+    }
+
     if (!data.stock_valid && data.stock_errors.length > 0) {
         stockErrorBox.classList.remove('hidden');
         stockErrorBox.innerHTML = data.stock_errors.map(e => `<div><i class="bi bi-exclamation-octagon-fill mr-1"></i> ${e.message}</div>`).join('');
@@ -372,7 +413,18 @@ function renderCart(data) {
     }
 
     document.getElementById('summary-retail').textContent = formatRp(data.summary.subtotal_retail);
-    document.getElementById('summary-discount').textContent = '- ' + formatRp(data.summary.discount_amount);
+    document.getElementById('summary-discount').textContent = '- ' + formatRp(data.summary.level_qty_discount ?? data.summary.discount_amount);
+
+    const promoDisc = data.summary.promo_discount_amount || 0;
+    const promoDiscRow = document.getElementById('summary-promo-discount-row');
+    promoDiscRow.classList.toggle('hidden', promoDisc <= 0);
+    document.getElementById('summary-promo-discount').textContent = '- ' + formatRp(promoDisc);
+
+    const cashback = data.summary.cashback_amount || 0;
+    const cashbackRow = document.getElementById('summary-cashback-row');
+    cashbackRow.classList.toggle('hidden', cashback <= 0);
+    document.getElementById('summary-cashback').textContent = formatRp(cashback);
+
     document.getElementById('summary-total').textContent = formatRp(data.summary.total_amount);
 
     checkoutBtn.disabled = !data.stock_valid;

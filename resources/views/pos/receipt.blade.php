@@ -51,6 +51,18 @@
         </div>
     @endif
 
+    @if(!empty($sale->applied_promos))
+        <div class="space-y-1.5 border-b border-dashed border-slate-300 pb-3 mb-3">
+            <div class="font-bold text-[11px] uppercase">-- Promo Diskon & Cashback --</div>
+            @foreach($sale->applied_promos as $ap)
+                <div class="flex justify-between text-[11px]">
+                    <span>{{ $ap['promotion_name'] }} ({{ $ap['promo_type'] === 'cashback' ? 'Cashback' : 'Diskon' }})</span>
+                    <span class="font-bold">Rp {{ number_format($ap['amount'], 0, ',', '.') }}</span>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     <div class="space-y-1 border-b border-dashed border-slate-300 pb-3 mb-3">
         <div class="flex justify-between">
             <span>Subtotal Retail</span>
@@ -58,8 +70,20 @@
         </div>
         <div class="flex justify-between text-emerald-700">
             <span>Hemat Level/Qty</span>
-            <span>- Rp {{ number_format($sale->discount_amount, 0, ',', '.') }}</span>
+            <span>- Rp {{ number_format(max(0, (float)$sale->discount_amount - (float)$sale->promo_discount_amount), 0, ',', '.') }}</span>
         </div>
+        @if((float)$sale->promo_discount_amount > 0)
+            <div class="flex justify-between text-indigo-700">
+                <span>Diskon Promo</span>
+                <span>- Rp {{ number_format($sale->promo_discount_amount, 0, ',', '.') }}</span>
+            </div>
+        @endif
+        @if((float)$sale->cashback_amount > 0)
+            <div class="flex justify-between text-amber-700 font-semibold">
+                <span>Cashback Didapat</span>
+                <span>Rp {{ number_format($sale->cashback_amount, 0, ',', '.') }}</span>
+            </div>
+        @endif
         <div class="flex justify-between text-sm font-bold pt-1">
             <span>TOTAL BAYAR</span>
             <span>Rp {{ number_format($sale->total_amount, 0, ',', '.') }}</span>

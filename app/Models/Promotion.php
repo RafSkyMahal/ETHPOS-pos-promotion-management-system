@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Promotion extends Model
 {
+    public const TYPE_BUY_X_GET_Y = 'buy_x_get_y';
+    public const TYPE_DISCOUNT = 'discount';
+    public const TYPE_CASHBACK = 'cashback';
+
     protected $fillable = [
         'name',
         'promo_type',
@@ -14,6 +18,10 @@ class Promotion extends Model
         'buy_qty',
         'get_product_id',
         'get_qty',
+        'discount_type',
+        'discount_value',
+        'max_discount',
+        'min_purchase',
         'customer_level_id',
         'start_date',
         'end_date',
@@ -25,6 +33,9 @@ class Promotion extends Model
     ];
 
     protected $casts = [
+        'discount_value' => 'decimal:2',
+        'max_discount' => 'decimal:2',
+        'min_purchase' => 'decimal:2',
         'start_date' => 'date',
         'end_date' => 'date',
         'is_multiple' => 'boolean',
@@ -54,6 +65,18 @@ class Promotion extends Model
     public function customerLevel(): BelongsTo
     {
         return $this->belongsTo(CustomerLevel::class);
+    }
+
+    /**
+     * Label human-readable untuk jenis promo.
+     */
+    public function promoTypeLabel(): string
+    {
+        return match ($this->promo_type) {
+            self::TYPE_DISCOUNT => 'Diskon',
+            self::TYPE_CASHBACK => 'Cashback',
+            default => 'Buy X Get Y',
+        };
     }
 
     /**

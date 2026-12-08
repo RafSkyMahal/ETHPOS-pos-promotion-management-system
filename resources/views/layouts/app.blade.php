@@ -48,7 +48,7 @@
                 <i class="bi bi-people"></i> Customer & Level
             </a>
             <a href="{{ route('promotions.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg {{ request()->routeIs('promotions.*') ? 'bg-emerald-600 text-white font-medium' : 'hover:bg-slate-800 text-slate-300' }}">
-                <i class="bi bi-gift"></i> Promo Buy X Get Y
+                <i class="bi bi-gift"></i> Manajemen Promo
             </a>
 
             <div class="pt-3 pb-1 px-3 text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Laporan</div>

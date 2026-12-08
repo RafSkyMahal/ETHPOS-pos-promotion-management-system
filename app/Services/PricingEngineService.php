@@ -129,17 +129,24 @@ class PricingEngineService
             ];
         }
 
-        // 4. Hitung Promo Buy X Get Y (bisa lintas produk atau produk yang sama)
+        // 4. Hitung seluruh Promo aktif (Buy X Get Y, Diskon, dan Cashback)
         $bonuses = [];
+        $appliedPromos = [];
         $totalBonusCost = 0;
+        $promoDiscountAmount = 0;
+        $cashbackAmount = 0;
+        $subtotalAfterLevelQty = $totalAmount;
 
         if (!empty($productIds)) {
-            // Ambil promo aktif yang berlaku pada tanggal transaksi & cocok dengan produk/level customer
+            // Ambil promo aktif yang berlaku pada tanggal transaksi & cocok dengan produk/keranjang & level customer
             $activePromos = Promotion::with(['buyProduct', 'getProduct'])
                 ->where('is_active', true)
                 ->whereDate('start_date', '<=', $date)
                 ->whereDate('end_date', '>=', $date)
-                ->whereIn('buy_product_id', $productIds)
+                ->where(function ($q) use ($productIds) {
+                    $q->whereNull('buy_product_id')
+                        ->orWhereIn('buy_product_id', $productIds);
+                })
                 ->where(function ($q) use ($customerLevel) {
                     $q->whereNull('customer_level_id')
                         ->orWhere('customer_level_id', $customerLevel->id);
@@ -148,20 +155,22 @@ class PricingEngineService
                 ->orderByDesc('customer_level_id') // Promo khusus level didahulukan dari promo umum
                 ->get();
 
+            // 4a. Evaluasi Promo Buy X Get Y
             $appliedTriggerProducts = [];
+            $buyXGetYPromos = $activePromos->where('promo_type', Promotion::TYPE_BUY_X_GET_Y);
+
             foreach ($calculatedItems as $calcItem) {
                 $buyProductId = $calcItem['product_id'];
-                // Satu produk pemicu hanya mendapatkan 1 promo prioritas tertinggi
+                // Satu produk pemicu hanya mendapatkan 1 promo Buy X Get Y prioritas tertinggi
                 if (isset($appliedTriggerProducts[$buyProductId])) {
                     continue;
                 }
 
-                // Cari promo yang memenuhi syarat jumlah minimal & aturan stackable dengan qty pricing
-                $matchingPromo = $activePromos->first(function ($promo) use ($buyProductId, $calcItem) {
+                $matchingPromo = $buyXGetYPromos->first(function ($promo) use ($buyProductId, $calcItem) {
                     if ((int) $promo->buy_product_id !== (int) $buyProductId) {
                         return false;
                     }
-                    if ($calcItem['qty'] < $promo->buy_qty) {
+                    if ($calcItem['qty'] < (int) $promo->buy_qty) {
                         return false;
                     }
                     if ($calcItem['price_source'] === 'qty_pricing' && !$promo->stackable_with_qty_pricing) {
@@ -176,7 +185,6 @@ class PricingEngineService
 
                 $appliedTriggerProducts[$buyProductId] = true;
 
-                // Hitung jumlah bonus (berlaku kelipatan jika is_multiple = true)
                 $multiplier = $matchingPromo->is_multiple
                     ? (int) floor($calcItem['qty'] / $matchingPromo->buy_qty)
                     : 1;
@@ -186,7 +194,6 @@ class PricingEngineService
                     continue;
                 }
 
-                // Catat HPP barang bonus & tambahkan ke total kebutuhan stok produk bonus
                 $bonusProduct = $matchingPromo->getProduct;
                 $bonusCost = $bonusQty * (float) $bonusProduct->cost_price;
                 $totalBonusCost += $bonusCost;
@@ -210,6 +217,25 @@ class PricingEngineService
                     'total_cost' => $bonusCost,
                 ];
             }
+
+            // 4b. Evaluasi Promo Diskon (per produk atau total belanja)
+            $discountResult = $this->evaluateValuePromos(
+                $activePromos->where('promo_type', Promotion::TYPE_DISCOUNT),
+                $calculatedItems,
+                $subtotalAfterLevelQty
+            );
+            $promoDiscountAmount = min($subtotalAfterLevelQty, $discountResult['total']);
+            $totalAmount = max(0, $subtotalAfterLevelQty - $promoDiscountAmount);
+            $appliedPromos = array_merge($appliedPromos, $discountResult['applied']);
+
+            // 4c. Evaluasi Promo Cashback (per produk atau total belanja setelah diskon)
+            $cashbackResult = $this->evaluateValuePromos(
+                $activePromos->where('promo_type', Promotion::TYPE_CASHBACK),
+                $calculatedItems,
+                $totalAmount
+            );
+            $cashbackAmount = $cashbackResult['total'];
+            $appliedPromos = array_merge($appliedPromos, $cashbackResult['applied']);
         }
 
         // 5. Validasi Stok Gabungan (Item Dibeli + Barang Bonus)
@@ -247,9 +273,13 @@ class PricingEngineService
             ],
             'items' => $calculatedItems,
             'bonuses' => $bonuses,
+            'applied_promos' => $appliedPromos,
             'summary' => [
                 'subtotal_retail' => $subtotalRetail,
+                'level_qty_discount' => max(0, $subtotalRetail - $subtotalAfterLevelQty),
+                'promo_discount_amount' => $promoDiscountAmount,
                 'discount_amount' => $discountAmount,
+                'cashback_amount' => $cashbackAmount,
                 'total_amount' => $totalAmount,
                 'total_paid_cost' => $totalPaidCost,
                 'total_bonus_cost' => $totalBonusCost,
@@ -261,5 +291,113 @@ class PricingEngineService
             'stock_valid' => empty($stockErrors),
             'stock_errors' => $stockErrors,
         ];
+    }
+
+    /**
+     * Mengevaluasi promo bernilai uang (Diskon atau Cashback), baik per produk maupun total belanja.
+     */
+    protected function evaluateValuePromos($promos, array $calculatedItems, float $cartTotalBase): array
+    {
+        $total = 0;
+        $applied = [];
+        $appliedProductIds = [];
+        $appliedCartWide = false;
+        $hasQtyPricingItem = collect($calculatedItems)->contains('price_source', 'qty_pricing');
+        $itemsByProduct = collect($calculatedItems)->keyBy('product_id');
+
+        foreach ($promos as $promo) {
+            if ($promo->buy_product_id) {
+                $pid = (int) $promo->buy_product_id;
+                if (isset($appliedProductIds[$pid])) {
+                    continue;
+                }
+                $item = $itemsByProduct->get($pid);
+                if (!$item) {
+                    continue;
+                }
+                if ($item['qty'] < (int) ($promo->buy_qty ?? 1)) {
+                    continue;
+                }
+                if ($item['price_source'] === 'qty_pricing' && !$promo->stackable_with_qty_pricing) {
+                    continue;
+                }
+                $baseAmount = (float) $item['subtotal'];
+                if ($promo->min_purchase && $baseAmount < (float) $promo->min_purchase) {
+                    continue;
+                }
+
+                $amount = $this->calculatePromoValue($promo, $baseAmount);
+                if ($amount <= 0) {
+                    continue;
+                }
+
+                $appliedProductIds[$pid] = true;
+                $total += $amount;
+                $applied[] = [
+                    'promotion_id' => $promo->id,
+                    'promotion_name' => $promo->name,
+                    'promo_type' => $promo->promo_type,
+                    'discount_type' => $promo->discount_type,
+                    'discount_value' => (float) $promo->discount_value,
+                    'target_product_id' => $pid,
+                    'target_product_name' => $item['name'],
+                    'amount' => $amount,
+                ];
+            } else {
+                if ($appliedCartWide) {
+                    continue;
+                }
+                if ($hasQtyPricingItem && !$promo->stackable_with_qty_pricing) {
+                    continue;
+                }
+                if ($promo->min_purchase && $cartTotalBase < (float) $promo->min_purchase) {
+                    continue;
+                }
+
+                $amount = $this->calculatePromoValue($promo, $cartTotalBase);
+                if ($amount <= 0) {
+                    continue;
+                }
+
+                $appliedCartWide = true;
+                $total += $amount;
+                $applied[] = [
+                    'promotion_id' => $promo->id,
+                    'promotion_name' => $promo->name,
+                    'promo_type' => $promo->promo_type,
+                    'discount_type' => $promo->discount_type,
+                    'discount_value' => (float) $promo->discount_value,
+                    'target_product_id' => null,
+                    'target_product_name' => null,
+                    'amount' => $amount,
+                ];
+            }
+        }
+
+        return [
+            'total' => round($total, 2),
+            'applied' => $applied,
+        ];
+    }
+
+    /**
+     * Menghitung nominal potongan/cashback berdasarkan tipe (persentase atau nominal tetap) dan batas maksimal.
+     */
+    protected function calculatePromoValue(Promotion $promo, float $baseAmount): float
+    {
+        if ($baseAmount <= 0) {
+            return 0;
+        }
+
+        if ($promo->discount_type === 'percentage') {
+            $amount = $baseAmount * ((float) $promo->discount_value / 100);
+            if ($promo->max_discount && (float) $promo->max_discount > 0) {
+                $amount = min($amount, (float) $promo->max_discount);
+            }
+        } else {
+            $amount = (float) $promo->discount_value;
+        }
+
+        return round(min($amount, $baseAmount), 2);
     }
 }
